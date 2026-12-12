@@ -34,6 +34,7 @@ func TestSelectorsMatchCastSig(t *testing.T) {
 		{"bookV1", "splines", "e5dd8989"}, {"bookV1", "markets", "b1283e77"}, {"book", "cancelSpline", "28dfa398"}, {"book", "setCurve", "3d3fc497"},
 		{"book", "registerMaker", "733dad44"}, {"book", "splines", "e5dd8989"}, {"book", "curve", "b19f714d"},
 		{"book", "isRegistered", "a5ff2665"}, {"book", "markets", "b1283e77"}, {"book", "makerAllowed", "4b3df9c5"},
+		{"book", "limits", "bed56c3e"}, {"book", "setLimits", "84def0d3"},
 		{"book", "subAccounts", "779e5012"},
 		{"forward", "getForwardPrice", "b34f2e36"}, {"spot", "getSpot", "2b37269c"},
 		{"engine", "getMarketFeeds", "a95371a4"}, {"subAccounts", "ownerOf", "6352211e"},

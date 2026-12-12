@@ -136,6 +136,11 @@ func Preflight(ctx context.Context, c *Chain, owner common.Address, p Params, cu
 			regions []Region
 		}{p.ParkCurve, ParkCurveRegions()})
 	}
+	if c.V3 {
+		if err := ensureMakerLimits(ctx, c, p.MaxPositionLots, dryRun, log); err != nil {
+			return m, feeds, err
+		}
+	}
 	for _, want := range curves {
 		stored, err := c.Curve(ctx, owner, want.id)
 		if err != nil {
@@ -169,7 +174,7 @@ func Preflight(ctx context.Context, c *Chain, owner common.Address, p Params, cu
 			log.Info("maker registered", "account", c.AccountID, "tx", hash.Hex())
 		}
 	}
-	log.Info("preflight ok", "book_v2", c.V2, "self_priced", p.SelfPriced, "market_enabled", m.Enabled, "future", m.Future.Hex(), "expiry", m.Expiry,
+	log.Info("preflight ok", "book_v2", c.V2, "book_v3", c.V3, "self_priced", p.SelfPriced, "market_enabled", m.Enabled, "future", m.Future.Hex(), "expiry", m.Expiry,
 		"last_trade", m.LastTradeTime.UTC(), "tick", m.TickSize, "lot", m.LotSize, "index", feeds.Index.Hex(),
 		"forward", feeds.Forward.Hex(), "reference", feeds.Reference.Hex())
 	return m, feeds, nil

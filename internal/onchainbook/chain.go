@@ -25,9 +25,9 @@ import (
 // functions this package calls plus every custom error, so a revert is reported by name. Regenerate with
 // jq from the artifacts; chain_test.go pins each selector to `cast sig`.
 //
-// Two book versions: OnchainBookV1.json is the book deployed 2026-11-16 (EURC-30NOV26, pegged splines only);
-// OnchainBook.json is v2 (spec C4: quote, self-priced splines), whose SplineUpdate gains `selfPriced` and so whose
-// updateSplines selector differs. NewChain detects the version, so the same image runs against either.
+// OnchainBookV1.json is the book deployed 2026-11-16 (EURC-30NOV26, pegged splines only).
+// OnchainBook.json has v2's self-priced spline methods and v3's maker limit methods. V3 keeps v2's
+// SplineUpdate selector; NewChain detects which optional methods the deployed book supports.
 //
 //go:embed abi/*.json
 var abiFiles embed.FS
@@ -86,8 +86,10 @@ type Chain struct {
 	AccountID   *big.Int
 	// ReceiptTimeout bounds the wait for each transaction.
 	ReceiptTimeout time.Duration
-	// V2 is a book with self-priced splines (detected by NewChain); false: v1, pegged only.
+	// V2 is true for v2 and v3 books with self-priced splines; false: v1, pegged only.
 	V2 bool
+	// V3 is a book with on-chain maker position limits (detected by NewChain).
+	V3 bool
 	// HTTPReference, when set, is the divergence guard's reference instead of an engine market's feed: for a market
 	// whose engine has no price independent of the index (cNGN). Set by main from MM_BOOK_REFERENCE_URL.
 	HTTPReference *HTTPReference
@@ -113,6 +115,12 @@ func NewChain(ctx context.Context, url string, signer exchange.Signer, book, sub
 		eth.Close()
 		return nil, err
 	}
+	if c.V2 {
+		if c.V3, err = c.detectV3(ctx); err != nil {
+			eth.Close()
+			return nil, err
+		}
+	}
 	return c, nil
 }
 
@@ -136,6 +144,30 @@ func (c *Chain) detectV2(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	return false, fmt.Errorf("book version (maxSelfPricedTtl): %w", c.revertError(err))
+}
+
+// detectV3 probes limits, which v3 adds and v2 lacks. A bare revert means v2; an RPC error,
+// nonempty revert, or malformed answer is not a version signal and must stop startup.
+func (c *Chain) detectV3(ctx context.Context) (bool, error) {
+	data, err := c.a.book.Pack("limits", c.MarketID, c.AccountID)
+	if err != nil {
+		return false, err
+	}
+	out, err := c.eth.CallContract(ctx, ethereum.CallMsg{To: &c.Book, Data: data}, nil)
+	if err == nil {
+		if len(out) != 3*32 {
+			return false, fmt.Errorf("book.limits returned %d bytes, not three words", len(out))
+		}
+		if _, err := c.a.book.Unpack("limits", out); err != nil {
+			return false, fmt.Errorf("book.limits: %w", err)
+		}
+		return true, nil
+	}
+	var de rpc.DataError
+	if strings.Contains(err.Error(), "execution reverted") && (!errors.As(err, &de) || len(hexData(de.ErrorData())) == 0) {
+		return false, nil
+	}
+	return false, fmt.Errorf("book version (limits): %w", c.revertError(err))
 }
 
 // SelfPricedTTLCap is the market's maxSelfPricedTtl in seconds: 0 means self-priced splines are off. v1 has none.
@@ -328,6 +360,23 @@ func (c *Chain) IsRegistered(ctx context.Context) (bool, error) {
 	return out[0].(bool), nil
 }
 
+// MakerLimits is the v3 on-chain cap for this market and account. It is separate from the bot's
+// park curve; set=false means no on-chain cap, while set=true with 0/0 means reduce-only.
+func (c *Chain) MakerLimits(ctx context.Context) (Limits, error) {
+	if !c.V3 {
+		return Limits{}, errors.New("maker limits require an OnchainBook v3")
+	}
+	out, err := c.call(ctx, c.Book, c.a.book, "limits", c.MarketID, c.AccountID)
+	if err != nil {
+		return Limits{}, fmt.Errorf("limits(%s, %s): %w", c.MarketID, c.AccountID, err)
+	}
+	limits, ok := abi.ConvertType(out[0], new(Limits)).(*Limits)
+	if !ok {
+		return Limits{}, errors.New("limits: unexpected ABI type")
+	}
+	return *limits, nil
+}
+
 func (c *Chain) MakerAllowed(ctx context.Context, owner common.Address) (bool, error) {
 	out, err := c.call(ctx, c.Book, c.a.book, "makerAllowed", owner)
 	if err != nil {
@@ -477,6 +526,21 @@ func (c *Chain) SetCurve(ctx context.Context, id uint16, regions []Region) (comm
 
 func (c *Chain) Register(ctx context.Context) (common.Hash, error) {
 	data, err := c.a.book.Pack("registerMaker", c.MarketID, c.AccountID)
+	if err != nil {
+		return common.Hash{}, err
+	}
+	return c.send(ctx, data)
+}
+
+func (c *Chain) SetMakerLimitsCalldata(maxLongLots, maxShortLots uint32) ([]byte, error) {
+	if !c.V3 {
+		return nil, errors.New("maker limits require an OnchainBook v3")
+	}
+	return c.a.book.Pack("setLimits", c.MarketID, c.AccountID, maxLongLots, maxShortLots, true)
+}
+
+func (c *Chain) SetMakerLimits(ctx context.Context, maxLongLots, maxShortLots uint32) (common.Hash, error) {
+	data, err := c.SetMakerLimitsCalldata(maxLongLots, maxShortLots)
 	if err != nil {
 		return common.Hash{}, err
 	}

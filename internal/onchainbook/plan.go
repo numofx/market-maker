@@ -12,11 +12,12 @@
 // maker then carries the staleness: a short ttl, refreshed every cycle. The book still band-checks every fill
 // against the index, so a stale index stops self-priced quotes too.
 //
-// Inventory cap (Params.MaxPositionLots): the book has no per-maker position limit, and every spline update resets
+// Inventory cap (Params.MaxPositionLots): v3 enforces the limit on chain after successful preflight. Keep the park
+// curve as a second guard during activation and for older books, which have no per-maker limit. Every update resets
 // what was taken from each side, so a curve is a size per update, not a total. Each cycle reads the account's
-// position; a side whose whole curve, filled, would take the position past the cap is quoted on the park curve
-// instead: one lot ParkOffsetTicks out, far outside the index band, which the book never fills (its walk stops there).
-// The position can still pass the cap by fills landing between a cycle's read and its update: at most one curve.
+// position; a side whose whole curve, filled, would take the position past the cap is quoted on the park curve:
+// one lot ParkOffsetTicks out, far outside the index band. On an older book the position can still pass the cap
+// by fills landing between a cycle's read and its update: at most one curve.
 //
 // This file is the decision, with no chain access: given what was read, what should the spline be and
 // is a transaction worth sending.
