@@ -25,6 +25,7 @@ import (
 	"github.com/numofx/market-maker/internal/exchange"
 	"github.com/numofx/market-maker/internal/logging"
 	"github.com/numofx/market-maker/internal/onchainbook"
+	"github.com/numofx/market-maker/internal/rpccount"
 )
 
 type config struct {
@@ -59,6 +60,9 @@ func run(log *slog.Logger) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// Before any client dials: every RPC call is counted and logged as "rpc_calls" each minute, as markets and the
+	// matcher do. The book makers were the uncounted bulk of the shared plan when it ran out on 2026-12-13.
+	rpccount.Install(ctx, log, time.Minute)
 
 	signer, err := newSigner(ctx)
 	if err != nil {
