@@ -166,7 +166,13 @@ func TestPortfolioDeltaSkewsCallsDownAndPutsUp(t *testing.T) {
 
 // The dispatch: BuildQuotesWithOverrides prices an option market through the option strategy, not the bps ladder.
 func TestBuildQuotesRoutesOptions(t *testing.T) {
-	r := buildOpt(t, optCfg(), optSpec(0.00072, false), optSnap(0))
+	expiry := time.Date(2100, time.January, 31, 0, 0, 0, 0, time.UTC)
+	spec := optSpec(0.00072, false)
+	spec.Option.Expiry = expiry.Unix()
+	spec.Option.LastTradeTime = expiry.Add(-time.Hour).Unix()
+	snap := optSnap(0)
+	snap.Option.BlockTime = expiry.Add(-25 * 24 * time.Hour).Unix()
+	r := buildOpt(t, optCfg(), spec, snap)
 	if r.ReferenceSource != "black76" {
 		t.Fatalf("an option was priced by %q", r.ReferenceSource)
 	}

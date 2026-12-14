@@ -86,7 +86,7 @@ func run(log *slog.Logger) int {
 	}
 	log.Info("book-maker starting", "book", cfg.book.Hex(), "market", cfg.marketID, "account", cfg.accountID,
 		"owner", signer.Address().Hex(), "chain_id", chain.ChainID(), "dry_run", cfg.dryRun, "curve", cfg.curve,
-		"half_spread_ticks", cfg.params.HalfSpreadTicks, "ttl", cfg.params.TTL, "book_v2", chain.V2,
+		"half_spread_ticks", cfg.params.HalfSpreadTicks, "ttl", cfg.params.TTL, "book_v2", chain.V2, "book_v3", chain.V3,
 		"self_priced", cfg.params.SelfPriced, "max_position_lots", cfg.params.MaxPositionLots,
 		"skew_ticks_per_lot", cfg.params.SkewTicksPerLot, "max_skew_ticks", cfg.params.MaxSkewTicks)
 
